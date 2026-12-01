@@ -84,8 +84,22 @@ def _context(evidence: dict[str, dict]) -> str:
 def judge(question: str, evidence: dict[str, dict], history: list[dict]) -> dict:
     """Ask the fast model for a sufficiency verdict + next action. Always returns a dict with
     keys sufficient (bool), missing (str), action (str), arg (str)."""
-    # Part 3 — TODO: build the prompt (question, evidence, previous actions), call llm.chat with
-    raise NotImplementedError("TODO(Part 3): build the prompt (question, evidence, previous actions), call llm.chat with")
+    prompt = (f"Question: {question}\nEvidence:\n{_context(evidence)}\n"
+              f"Previous actions: {json.dumps(history, ensure_ascii=False)}")
+    raw = llm.parse_json(llm.chat(prompt, system=JUDGE_SYSTEM, tier="fast", max_tokens=350), default={})
+    raw = raw if isinstance(raw, dict) else {}
+    sufficient = raw.get("sufficient") is True
+    action = raw.get("action", "search")
+    if sufficient:
+        action = "answer"
+    elif action not in TOOLS:
+        action = "search"
+    arg = raw.get("arg", question)
+    if not isinstance(arg, str) or (not arg.strip() and action != "answer"):
+        arg = question
+    missing = raw.get("missing", "Controller response invalid; more evidence needed.")
+    return {"sufficient": sufficient, "action": action, "arg": arg.strip(),
+            "missing": missing if isinstance(missing, str) else ""}
 
 
 def answer(question: str, max_steps: int = 4) -> dict:
@@ -98,8 +112,34 @@ def answer(question: str, max_steps: int = 4) -> dict:
     3. generate(question, context). Record whether the last verdict was sufficient: that is the
        signal for *selective generation* (you may abstain when it is False).
     """
-    # Part 3 — TODO: implement the loop described above
-    raise NotImplementedError("TODO(Part 3): implement the loop described above")
+    evidence = {item["id"]: item for item in tool_search(question)}
+    trace, seen = [], set()
+    sufficient = False
+    for _ in range(max(0, max_steps)):
+        verdict = judge(question, evidence, trace)
+        trace.append(dict(verdict, added=0))
+        sufficient = verdict["sufficient"]
+        if verdict["action"] == "answer":
+            break
+        action = (verdict["action"], verdict["arg"])
+        if action in seen:
+            break
+        seen.add(action)
+        for item in TOOLS[action[0]](action[1]):
+            if item["id"] not in evidence:
+                evidence[item["id"]] = item
+                trace[-1]["added"] += 1
+        if not trace[-1]["added"]:
+            break
+    context = _context(evidence)
+    # Report only the source blocks actually retained in the bounded context.
+    import re
+    retained = set(re.findall(r"\[([^\]\n]+)\]", context))
+    return {"answer": generate(question, context),
+            "pages": list(dict.fromkeys(item["slug"] for item in evidence.values()
+                                        if item["slug"] in retained)),
+            "steps": len(trace), "sufficient": sufficient, "trace": trace,
+            "context_tokens": llm.approx_tokens(context)}
 
 
 if __name__ == "__main__":
