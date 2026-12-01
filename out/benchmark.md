@@ -1,24 +1,64 @@
 # Benchmark results
 
-2 questions · generator = MODEL_STRONG (`gemini-3.5-flash-lite`) · judge = same model, judge cost excluded
+25 questions · generator = MODEL_STRONG (`gemini-3.5-flash-lite`) · judge = same model, judge cost excluded
 
-prices (USD per 1M tokens in / out, as recorded per row): strong 0 / 0
+prices (USD per 1M tokens in / out, as recorded per row): strong 0 / 0 · fast 0 / 0
 
 | system | accuracy | gold-page recall | latency (s) | LLM calls | tokens in / out | cost / q (USD) | errors |
 |---|---|---|---|---|---|---|---|
-| flat | 50% | 50% | 12.48 | 0.5 | 382 / 17 | 0.0000 | 1 |
+| closed_book | 28% | 0% | 2.36 | 1.0 | 41 / 80 | 0.0000 | 0 |
+| flat | 96% | 93% | 2.90 | 1.0 | 1057 / 65 | 0.0000 | 0 |
+| agentic | 96% | 92% | 6.24 | 2.2 | 2067 / 104 | 0.0000 | 0 |
+| wiki | 58% | 94% | 3.21 | 1.0 | 2002 / 33 | 0.0000 | 0 |
+| graph | 83% | 95% | 4.65 | 1.0 | 2628 / 49 | 0.0000 | 0 |
+| hybrid | 100% | 100% | 6.00 | 1.0 | 1765 / 35 | 0.0000 | 0 |
 
 ## Accuracy by question type
 
-| type | flat |
-|---|---|
-| single_hop (n=2) | 50% |
+| type | closed_book | flat | agentic | wiki | graph | hybrid |
+|---|---|---|---|---|---|---|
+| aggregation (n=2) | 0% | 75% | 75% | 0% | 50% | – |
+| conflict (n=1) | 0% | 50% | 50% | 100% | 50% | – |
+| cross_component (n=3) | 17% | 100% | 100% | 33% | 100% | – |
+| multi_hop (n=4) | 38% | 100% | 100% | 75% | 33% | – |
+| single_hop (n=13) | 31% | 100% | 100% | 58% | 96% | 100% |
+| unanswerable (n=2) | 50% | 100% | 100% | 100% | 100% | – |
+
+## One-off indexing cost
+
+| index | LLM calls | tokens in / out | LLM time (s) | cost (USD) |
+|---|---|---|---|---|
+| wiki | 132 | 181147 / 43085 | 356.8 | 0.0 |
+| graph | 110 | 146983 / 27724 | 319.8 | 0.0 |
 
 ## Per-question scores
 
-| id | type | flat |
-|---|---|---|
-| q01 | single_hop | 0.0 |
-| q02 | single_hop | 1.0 |
+| id | type | closed_book | flat | agentic | wiki | graph | hybrid |
+|---|---|---|---|---|---|---|---|
+| q01 | single_hop | 0.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 |
+| q02 | single_hop | 0.5 | 1.0 | 1.0 | 1.0 | 1.0 | – |
+| q03 | single_hop | 0.5 | 1.0 | 1.0 | 0.0 | 1.0 | – |
+| q04 | single_hop | 0.0 | 1.0 | 1.0 | 0.0 | 1.0 | – |
+| q05 | single_hop | 0.5 | 1.0 | 1.0 | 1.0 | 1.0 | – |
+| q06 | multi_hop | 0.0 | 1.0 | 1.0 | 1.0 | 1.0 | – |
+| q07 | aggregation | 0.0 | 0.5 | 0.5 | 0.0 | 0.0 | – |
+| q08 | single_hop | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | – |
+| q09 | cross_component | 0.5 | 1.0 | 1.0 | 0.0 | 1.0 | – |
+| q10 | cross_component | 0.0 | 1.0 | 1.0 | 1.0 | 1.0 | – |
+| q11 | conflict | 0.0 | 0.5 | 0.5 | 1.0 | 0.5 | – |
+| q12 | single_hop | 0.5 | 1.0 | 1.0 | 1.0 | 1.0 | – |
+| q13 | single_hop | 0.0 | 1.0 | 1.0 | 0.5 | 1.0 | – |
+| q14 | cross_component | 0.0 | 1.0 | 1.0 | 0.0 | 1.0 | – |
+| q15 | single_hop | 0.0 | 1.0 | 1.0 | 0.5 | 1.0 | – |
+| q16 | single_hop | 0.0 | 1.0 | 1.0 | 0.5 | 1.0 | – |
+| q17 | multi_hop | 0.5 | 1.0 | 1.0 | 1.0 | 0.0 | – |
+| q18 | multi_hop | 0.5 | 1.0 | 1.0 | 1.0 | 0.0 | – |
+| q19 | single_hop | 0.5 | 1.0 | 1.0 | 0.0 | 0.5 | – |
+| q20 | single_hop | 0.0 | 1.0 | 1.0 | 1.0 | 1.0 | – |
+| q21 | aggregation | 0.0 | 1.0 | 1.0 | 0.0 | 1.0 | – |
+| q22 | single_hop | 0.5 | 1.0 | 1.0 | 0.0 | 1.0 | – |
+| q23 | multi_hop | 0.5 | 1.0 | 1.0 | 0.0 | – | – |
+| q24 | unanswerable | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | – |
+| q25 | unanswerable | 0.0 | 1.0 | 1.0 | 1.0 | 1.0 | – |
 
 Prices come from PRICE_* in .env at run time (placeholders unless you set them); indexing cost is priced when the index is built. Latency = max(wall time, recorded LLM time): cache hits replay the original call latency.

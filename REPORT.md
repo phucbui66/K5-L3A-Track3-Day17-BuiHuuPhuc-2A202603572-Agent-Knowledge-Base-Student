@@ -3,7 +3,7 @@
 **Họ tên:** Bùi Hữu Phúc · **MSSV:** 2A202603572
 **Môi trường đã chạy:** Python 3.12, BM25 offline, không embedding.
 **Provider / model hiện tại:** Gemini API qua endpoint tương thích OpenAI; `MODEL_STRONG=gemini-3.5-flash-lite`, `MODEL_FAST=gemini-3.5-flash-lite`.
-**Trạng thái ngày 02/12/2026:** Bản đang làm; 20/20 test offline pass ở lần kiểm tra trước. Gemini đã chạy thành công flat q02, nhưng chưa chạy đủ 6 hệ thống × 25 câu, chưa có wiki đầy đủ và chi phí index LLM. Không sử dụng điểm stub làm kết quả benchmark.
+**Trạng thái ngày 02/12/2026:** 20/20 test offline pass. Đã tạo wiki và graph LLM đầy đủ; benchmark có 125/150 kết quả thành công. Còn graph q23 và hybrid q02–q25 do hết quota Gemini Free Tier 500 yêu cầu/ngày/model. API yêu cầu chờ khoảng 13 giờ 27 phút tại thời điểm kiểm tra. Chưa đủ điều kiện nộp bản cuối; không dùng điểm stub hoặc lỗi quota làm kết quả chất lượng.
 
 ## 0. Đọc repo
 
@@ -52,11 +52,21 @@ Fixed sinh **499 chunk**, recall trung bình **92,03%**; heading sinh **808 chun
 
 Judge dùng tier fast, parse JSON có kiểm kiểu; `sufficient=true` buộc action answer. Dữ liệu sai có fallback search an toàn. Loop khởi đầu bằng search, chống lặp action, dedupe evidence theo id, dừng khi đủ ngữ cảnh, hết ngân sách hoặc không thêm evidence; context tối đa 14.000 ký tự.
 
-Test offline xác minh kịch bản search → answer qua 2 bước và dừng khi open_page không tồn tại. Đây là kiểm tra bằng stub, không phải trace model thực. Ba trace thực (dừng bước đầu / follow_links / unanswerable) và số token, lời gọi tăng thêm so với flat **chưa đo được do API 401**. Về cấu trúc, flat gọi generator một lần; agentic thêm một controller call cho mỗi bước judge.
+Test offline xác minh kịch bản search → answer qua 2 bước và dừng khi open_page không tồn tại. Đã lưu 25 trace model thực tại `out/agentic_traces.json`, khôi phục hoàn toàn từ cache:
+
+| Câu | Bước | Hành động controller | sufficient cuối |
+|---|---:|---|---|
+| q01 | 1 | answer | true |
+| q02 | 3 | search → search → answer | true |
+| q24 | 2 | search → search | false |
+
+Không có trace nào trong 25 câu chọn `follow_links`; chưa có ví dụ model thực cho nhánh này. Trung bình flat: 1 lời gọi, 1.056,60 token vào / 65,48 ra mỗi câu; agentic: 2,24 lời gọi, 2.067,24 token vào / 104,24 ra. Các số này loại trừ judge chấm điểm benchmark.
 
 ## 4. Compiled wiki
 
-Đã triển khai page notes có lọc vocabulary 22 topic, Jaccard dedup và compiler truyền facts theo nguồn `[slug]`, kèm facts liên quan và cặp duplicate. Chưa sinh wiki thật nên chưa có dòng `CONFLICT:` được compiler tạo hoặc chi phí index.
+Đã chạy compiler trên 110 trang với `gemini-3.5-flash-lite`: 22 bài wiki, 16 trang gần trùng, 22 dòng conflict theo lint; 132 lời gọi, 181.147 token vào và 43.085 token ra. Một trang (`graph-nexus-about-performance`) có notes thiếu summary/facts sau parse. Chi phí ghi nhận 0 USD theo cấu hình Free Tier; đây không phải phép đo giá trị kinh tế của token.
+
+Dòng compiler tạo trong topic `export`: “CONFLICT: The PDF writer is built into Nexus and requires no extra dependencies [graph-nexus-features-pdf-export] vs Using PDF chart export requires importing PDFKit and optionally SVG-to-PDFKit as third-party plugins [graph-nexus-about-security].”
 
 Kiểm tra trực tiếp nguồn xác nhận mâu thuẫn: [PDF Export](data/raw/graph-nexus-features-pdf-export.md) mô tả export không cần thêm dependency; [Platforms and Dependencies](data/raw/graph-nexus-integrations-third-party-libraries.md) nói PDF export dùng PDFKit và có thể dùng SVG-to-PDFKit. Phải giữ cả hai nguồn khi trả lời thay vì tự chọn một bên.
 
@@ -73,7 +83,7 @@ Kiểm tra trực tiếp nguồn xác nhận mâu thuẫn: [PDF Export](data/raw
 
 Tổng **398 node, 1.398 cạnh**: 1.242 deterministic, 156 derived. Bộ trích triple kiểm ontology, head/tail và evidence; type lạ chuyển Feature theo đặc tả. Đã triển khai cả stretch SIMILAR_TO nhưng không bật trong graph mặc định.
 
-Chưa có triple LLM thật nên tỷ lệ loại, ba triple hữu ích và một triple sai lọt lưới **chưa đo**. Thử nghiệm offline cho thấy đảo thứ tự 15 từ đầu một trang vẫn vượt `evidence_ok`: kiểm overlap từ chỉ chứng minh có từ vựng tương tự, không chứng minh đúng quan hệ hoặc câu trích nguyên văn.
+Lượt graph có LLM ngày 02/12/2026: **657 node, 2.415 cạnh**, gồm 1.242 deterministic, 350 LLM và 823 derived. Trích trên 110 trang bằng 110 lời gọi, 146.983 token vào, 27.724 token ra. Đối chiếu phản hồi thô trong cache: 350 triple, 0 bị loại vì ontology, 0 vì evidence; cả 110 phản hồi parse được thành danh sách. Ba triple hữu ích và một triple sai lọt bộ lọc cần người học tự kiểm tra và phân tích. Thử nghiệm offline trước đó cho thấy đảo thứ tự 15 từ đầu một trang vẫn vượt `evidence_ok`.
 
 ## 6. GraphRAG
 
@@ -81,11 +91,24 @@ Trên graph không LLM, q11 có **22 node / 35 cạnh** sau mở rộng 2 hop. C
 
 Bỏ hub cut-off làm q11 tăng thành **122 node / 181 cạnh**, so với 22/35 ban đầu. Đây là số đo độ rộng truy hồi, chưa phải chất lượng câu trả lời; không kết luận graph tốt hơn khi chưa chạy generator và judge.
 
+Đo lại trên graph có LLM: q11 có **90 node / 254 cạnh**; bỏ hub cut-off có **204 node / 524 cạnh**. Dữ liệu kiểm tra lưu tại `out/validation_evidence.json`. Kết quả này tách biệt với graph không LLM ở trên.
+
 ## 7. Benchmark
 
-**Mới chạy thử nhỏ, chưa có benchmark đầy đủ:** flat q02 với `gemini-3.5-flash-lite` đạt score 1, page recall 1, latency 2,33 giây. `out/benchmark.md` hiện trộn lần q02 thành công với lần q01 lỗi HTTP 401 của cấu hình cũ; con số tổng hợp 50% không đại diện cho model Gemini hiện tại. Chưa có `out/index_costs.json` bản đầy đủ để nộp. Các mức giá token hiện đặt bằng 0 theo giả định Free Tier, không chứng minh mọi lần chạy đều miễn phí.
+**125/150 kết quả thành công, chưa có benchmark đầy đủ.** Lượt thử cũ đã lưu riêng; lượt hiện tại dùng cùng `gemini-3.5-flash-lite`. Closed-book, flat, agentic và wiki đủ 25 câu; graph mới có 24, hybrid mới có 1. Không so sánh điểm tổng hợp của graph/hybrid với các nhóm đủ 25 câu. Năm dòng lỗi quota đã được lưu riêng và bỏ khỏi checkpoint để lần chạy tiếp thực hiện lại; không chọn lọc theo score. `out/index_costs.json` đã có cả wiki và graph. Giá token cấu hình bằng 0 theo Free Tier; không suy ra điểm hòa vốn tiền tệ từ phép chia 0/0.
 
-Sau khi cấu hình provider/model và key hợp lệ trong `.env` (không commit key), chạy từ gốc repo:
+| system | số câu | accuracy | gold-page recall | latency (s) | LLM calls/q | tokens in / out mỗi câu |
+|---|---:|---:|---:|---:|---:|---:|
+| closed_book | 25 | 28% | 0% | 2,36 | 1,0 | 41 / 80 |
+| flat | 25 | 96% | 93% | 2,90 | 1,0 | 1.057 / 65 |
+| agentic | 25 | 96% | 92% | 6,24 | 2,2 | 2.067 / 104 |
+| wiki | 25 | 58% | 94% | 3,21 | 1,0 | 2.002 / 33 |
+| graph (thiếu q23) | 24 | 83% | 95% | 4,65 | 1,0 | 2.628 / 49 |
+| hybrid (chỉ q01) | 1 | 100% | 100% | 6,00 | 1,0 | 1.765 / 35 |
+
+Đã chuẩn bị 5 kết quả thật cùng đáp án tham chiếu và lý do judge trong `out/judge_review.json` (q01, q07, q11, q24, q25); phần đồng ý/không đồng ý đang để trống để người học tự kiểm tra. Ví dụ cần xem lại: flat q07 và q11 đều recall 100% nhưng score 0,5. Phân tích theo loại câu, ba triple hữu ích, một triple sai, đánh giá ablation hub cut-off bằng câu trả lời và khuyến nghị cuối còn cần người học hoàn thành.
+
+Sau khi quota được cấp lại, giữ nguyên model và chạy tiếp từ gốc repo (wiki và graph đã tạo; hai lệnh đầu chỉ dùng khi cần dựng lại index):
 
 ```powershell
 .venv/Scripts/python.exe -m kb.compile_wiki
@@ -94,7 +117,7 @@ Sau khi cấu hình provider/model và key hợp lệ trong `.env` (không commi
 .venv/Scripts/python.exe -m kb.benchmark --report
 ```
 
-Sau đó bổ sung bảng chính của benchmark, accuracy theo loại, ví dụ recall cao nhưng sai, 3 trace agentic và kiểm tra tay 5 kết quả judge. Nếu index có chi phí I, query flat tốn Cf và query phương án mới tốn Cn thì hòa vốn N = I/(Cf−Cn), chỉ hữu hạn khi Cf>Cn; chưa có dữ liệu để thay số. Giá token mặc định của repo là placeholder, cần đặt đúng trước khi chạy. Judge cùng model với generator có thể ưu ái cách diễn đạt quen thuộc; 25 câu, một lần chạy không đủ cho kết luận tổng quát.
+Sau đó cập nhật bảng benchmark đầy đủ và hoàn thành phân tích của người học. Nếu index có chi phí I, query flat tốn Cf và query phương án mới tốn Cn thì hòa vốn N = I/(Cf−Cn), chỉ hữu hạn khi Cf>Cn. Khi dùng giá token trả phí để tính tình huống giả định, phải ghi rõ không phải chi phí đã thanh toán. Judge cùng model với generator có thể ưu ái cách diễn đạt quen thuộc; 25 câu, một lần chạy không đủ cho kết luận tổng quát.
 
 ## 8. Khuyến nghị tạm thời
 
